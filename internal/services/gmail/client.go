@@ -1,0 +1,301 @@
+package gmail
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"google.golang.org/api/gmail/v1"
+	"google.golang.org/api/option"
+)
+
+// Client wraps the Gmail API service
+type Client struct {
+	service *gmail.Service
+	userID  string
+}
+
+// NewClient creates a new Gmail client
+func NewClient(ctx context.Context, httpClient *http.Client) (*Client, error) {
+	service, err := gmail.NewService(ctx, option.WithHTTPClient(httpClient))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create Gmail service: %w", err)
+	}
+
+	return &Client{
+		service: service,
+		userID:  "me",
+	}, nil
+}
+
+// Message represents a simplified email message
+type Message struct {
+	ID       string   `json:"id"`
+	ThreadID string   `json:"threadId"`
+	Subject  string   `json:"subject"`
+	From     string   `json:"from"`
+	To       []string `json:"to"`
+	Date     string   `json:"date"`
+	Snippet  string   `json:"snippet"`
+	Labels   []string `json:"labels"`
+	Body     string   `json:"body,omitempty"`
+	IsUnread bool     `json:"isUnread"`
+}
+
+// Label represents a Gmail label
+type Label struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// ListOptions contains options for listing messages
+type ListOptions struct {
+	Query      string
+	LabelIDs   []string
+	MaxResults int64
+	PageToken  string
+	UnreadOnly bool
+}
+
+// ListMessages lists Gmail messages
+func (c *Client) ListMessages(ctx context.Context, opts ListOptions) ([]*Message, string, error) {
+	call := c.service.Users.Messages.List(c.userID)
+
+	// Build query
+	query := opts.Query
+	if opts.UnreadOnly {
+		if query != "" {
+			query += " "
+		}
+		query += "is:unread"
+	}
+	if query != "" {
+		call = call.Q(query)
+	}
+
+	if len(opts.LabelIDs) > 0 {
+		call = call.LabelIds(opts.LabelIDs...)
+	}
+
+	if opts.MaxResults > 0 {
+		call = call.MaxResults(opts.MaxResults)
+	}
+
+	if opts.PageToken != "" {
+		call = call.PageToken(opts.PageToken)
+	}
+
+	resp, err := call.Context(ctx).Do()
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to list messages: %w", err)
+	}
+
+	messages := make([]*Message, 0, len(resp.Messages))
+	for _, m := range resp.Messages {
+		msg, err := c.GetMessage(ctx, m.Id, "metadata")
+		if err != nil {
+			continue
+		}
+		messages = append(messages, msg)
+	}
+
+	return messages, resp.NextPageToken, nil
+}
+
+// GetMessage retrieves a single message
+func (c *Client) GetMessage(ctx context.Context, id, format string) (*Message, error) {
+	// Valid formats: "minimal", "full", "raw", "metadata"
+	gmailFormat := "metadata"
+	switch format {
+	case "full":
+		gmailFormat = "full"
+	case "minimal":
+		gmailFormat = "minimal"
+	case "raw":
+		gmailFormat = "raw"
+	}
+
+	msg, err := c.service.Users.Messages.Get(c.userID, id).Format(gmailFormat).Context(ctx).Do()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get message: %w", err)
+	}
+
+	return parseMessage(msg), nil
+}
+
+// SendMessage sends a new email
+func (c *Client) SendMessage(ctx context.Context, to []string, subject, body string) (*Message, error) {
+	raw := fmt.Sprintf("To: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s",
+		strings.Join(to, ", "), subject, body)
+
+	msg := &gmail.Message{
+		Raw: base64.URLEncoding.EncodeToString([]byte(raw)),
+	}
+
+	sent, err := c.service.Users.Messages.Send(c.userID, msg).Context(ctx).Do()
+	if err != nil {
+		return nil, fmt.Errorf("failed to send message: %w", err)
+	}
+
+	return c.GetMessage(ctx, sent.Id, "metadata")
+}
+
+// ReplyToMessage replies to an existing message
+func (c *Client) ReplyToMessage(ctx context.Context, messageID, body string, replyAll bool) (*Message, error) {
+	// Get original message
+	original, err := c.service.Users.Messages.Get(c.userID, messageID).Format("full").Context(ctx).Do()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get original message: %w", err)
+	}
+
+	// Extract headers
+	var to, subject, messageIDHeader, references string
+	var allRecipients []string
+	for _, h := range original.Payload.Headers {
+		switch h.Name {
+		case "From":
+			to = h.Value
+			allRecipients = append(allRecipients, h.Value)
+		case "To":
+			if replyAll {
+				allRecipients = append(allRecipients, h.Value)
+			}
+		case "Cc":
+			if replyAll {
+				allRecipients = append(allRecipients, h.Value)
+			}
+		case "Subject":
+			subject = h.Value
+			if !strings.HasPrefix(strings.ToLower(subject), "re:") {
+				subject = "Re: " + subject
+			}
+		case "Message-ID":
+			messageIDHeader = h.Value
+		case "References":
+			references = h.Value
+		}
+	}
+
+	recipients := to
+	if replyAll {
+		recipients = strings.Join(allRecipients, ", ")
+	}
+
+	// Build References header
+	if references != "" {
+		references = references + " " + messageIDHeader
+	} else {
+		references = messageIDHeader
+	}
+
+	raw := fmt.Sprintf("To: %s\r\nSubject: %s\r\nIn-Reply-To: %s\r\nReferences: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s",
+		recipients, subject, messageIDHeader, references, body)
+
+	msg := &gmail.Message{
+		Raw:      base64.URLEncoding.EncodeToString([]byte(raw)),
+		ThreadId: original.ThreadId,
+	}
+
+	sent, err := c.service.Users.Messages.Send(c.userID, msg).Context(ctx).Do()
+	if err != nil {
+		return nil, fmt.Errorf("failed to send reply: %w", err)
+	}
+
+	return c.GetMessage(ctx, sent.Id, "metadata")
+}
+
+// ListLabels lists all Gmail labels
+func (c *Client) ListLabels(ctx context.Context) ([]*Label, error) {
+	resp, err := c.service.Users.Labels.List(c.userID).Context(ctx).Do()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list labels: %w", err)
+	}
+
+	labels := make([]*Label, len(resp.Labels))
+	for i, l := range resp.Labels {
+		labels[i] = &Label{
+			ID:   l.Id,
+			Name: l.Name,
+			Type: l.Type,
+		}
+	}
+
+	return labels, nil
+}
+
+// SearchMessages searches for messages
+func (c *Client) SearchMessages(ctx context.Context, query string, maxResults int64) ([]*Message, error) {
+	msgs, _, err := c.ListMessages(ctx, ListOptions{
+		Query:      query,
+		MaxResults: maxResults,
+	})
+	return msgs, err
+}
+
+func parseMessage(msg *gmail.Message) *Message {
+	m := &Message{
+		ID:       msg.Id,
+		ThreadID: msg.ThreadId,
+		Snippet:  msg.Snippet,
+		Labels:   msg.LabelIds,
+	}
+
+	// Check if unread
+	for _, label := range msg.LabelIds {
+		if label == "UNREAD" {
+			m.IsUnread = true
+			break
+		}
+	}
+
+	if msg.Payload != nil {
+		for _, h := range msg.Payload.Headers {
+			switch h.Name {
+			case "Subject":
+				m.Subject = h.Value
+			case "From":
+				m.From = h.Value
+			case "To":
+				m.To = strings.Split(h.Value, ", ")
+			case "Date":
+				m.Date = h.Value
+			}
+		}
+
+		// Extract body
+		m.Body = extractBody(msg.Payload)
+	}
+
+	return m
+}
+
+func extractBody(payload *gmail.MessagePart) string {
+	if payload.Body != nil && payload.Body.Data != "" {
+		data, err := base64.URLEncoding.DecodeString(payload.Body.Data)
+		if err == nil {
+			return string(data)
+		}
+	}
+
+	// Check parts for text/plain
+	for _, part := range payload.Parts {
+		if part.MimeType == "text/plain" && part.Body != nil && part.Body.Data != "" {
+			data, err := base64.URLEncoding.DecodeString(part.Body.Data)
+			if err == nil {
+				return string(data)
+			}
+		}
+	}
+
+	// Recursively check nested parts
+	for _, part := range payload.Parts {
+		if body := extractBody(part); body != "" {
+			return body
+		}
+	}
+
+	return ""
+}
