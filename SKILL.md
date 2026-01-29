@@ -18,6 +18,7 @@ List commands return short refs that can be used in subsequent commands:
 - `d1`, `d2`... = Documents
 - `s1`, `s2`... = Spreadsheets
 - `p1`, `p2`... = Presentations
+- `c1`, `c2`... = Calendars
 - `e1`, `e2`... = Calendar events
 
 Always use refs from the most recent list command. Refs reset on each list.

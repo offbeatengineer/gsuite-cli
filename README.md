@@ -80,6 +80,7 @@ Commands that list items return short reference IDs that can be used in subseque
 - `d1`, `d2`... - Documents
 - `s1`, `s2`... - Spreadsheets
 - `p1`, `p2`... - Presentations
+- `c1`, `c2`... - Calendars
 - `e1`, `e2`... - Calendar events
 
 Example workflow:
