@@ -138,6 +138,31 @@ var gmailGetCmd = &cobra.Command{
 			return nil
 		}
 
+		// For full format, cache large bodies
+		if gmailGetFormat == "full" && message.Body != "" {
+			cm := output.NewCacheManager(profile)
+			if cm.ShouldCache(message.Body) {
+				toStr := strings.Join(message.To, ", ")
+				cacheInfo, cacheErr := cm.CacheGmail(message.ID, message.Subject, message.From, toStr, message.Date, message.Body)
+				if cacheErr == nil {
+					// Return metadata with cache info instead of full body
+					result := map[string]interface{}{
+						"id":       message.ID,
+						"threadId": message.ThreadID,
+						"subject":  message.Subject,
+						"from":     message.From,
+						"to":       message.To,
+						"date":     message.Date,
+						"snippet":  message.Snippet,
+						"labels":   message.Labels,
+						"isUnread": message.IsUnread,
+						"cached":   cacheInfo,
+					}
+					return formatter.OutputData(result)
+				}
+			}
+		}
+
 		return formatter.OutputData(message)
 	},
 }

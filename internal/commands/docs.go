@@ -111,12 +111,25 @@ var docsGetCmd = &cobra.Command{
 
 		docID := output.ResolveRef(args[0])
 
+		cm := output.NewCacheManager(profile)
+
 		switch docsGetFormat {
 		case "markdown":
 			content, err := client.GetDocumentAsMarkdown(ctx, docID)
 			if err != nil {
 				formatter.OutputError("API_ERROR", err.Error())
 				return nil
+			}
+			// Cache large markdown content
+			if cm.ShouldCache(content) {
+				cacheInfo, cacheErr := cm.CacheDocs(docID, content, true)
+				if cacheErr == nil {
+					return formatter.OutputData(map[string]interface{}{
+						"id":     docID,
+						"format": "markdown",
+						"cached": cacheInfo,
+					})
+				}
 			}
 			return formatter.OutputData(map[string]string{
 				"id":      docID,
@@ -130,6 +143,18 @@ var docsGetCmd = &cobra.Command{
 				formatter.OutputError("API_ERROR", err.Error())
 				return nil
 			}
+			// Cache large text content
+			if cm.ShouldCache(doc.Content) {
+				cacheInfo, cacheErr := cm.CacheDocs(docID, doc.Content, false)
+				if cacheErr == nil {
+					return formatter.OutputData(map[string]interface{}{
+						"id":     doc.ID,
+						"title":  doc.Title,
+						"format": "text",
+						"cached": cacheInfo,
+					})
+				}
+			}
 			return formatter.OutputData(map[string]string{
 				"id":      doc.ID,
 				"title":   doc.Title,
@@ -142,6 +167,19 @@ var docsGetCmd = &cobra.Command{
 			if err != nil {
 				formatter.OutputError("API_ERROR", err.Error())
 				return nil
+			}
+			// Cache large content
+			if cm.ShouldCache(doc.Content) {
+				cacheInfo, cacheErr := cm.CacheDocs(docID, doc.Content, false)
+				if cacheErr == nil {
+					return formatter.OutputData(map[string]interface{}{
+						"id":          doc.ID,
+						"title":       doc.Title,
+						"revisionId":  doc.RevisionID,
+						"webViewLink": doc.WebViewLink,
+						"cached":      cacheInfo,
+					})
+				}
 			}
 			return formatter.OutputData(doc)
 		}

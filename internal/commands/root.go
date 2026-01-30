@@ -65,6 +65,7 @@ func init() {
 	rootCmd.AddCommand(sheetsCmd)
 	rootCmd.AddCommand(slidesCmd)
 	rootCmd.AddCommand(calendarCmd)
+	rootCmd.AddCommand(cacheCmd)
 }
 
 // getOAuthClient returns an OAuth client with the current configuration

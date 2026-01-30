@@ -176,6 +176,21 @@ var sheetsReadCmd = &cobra.Command{
 			return nil
 		}
 
+		// Cache large spreadsheet data as CSV
+		cm := output.NewCacheManager(profile)
+		if data.Values != nil && output.GetCSVContentSize(data.Values) >= output.CacheThreshold {
+			cacheInfo, cacheErr := cm.CacheSheets(spreadsheetID, rangeSpec, data.Values)
+			if cacheErr == nil {
+				result := map[string]interface{}{
+					"id":     spreadsheetID,
+					"range":  data.Range,
+					"rows":   len(data.Values),
+					"cached": cacheInfo,
+				}
+				return formatter.OutputData(result)
+			}
+		}
+
 		return formatter.OutputData(data)
 	},
 }
