@@ -48,6 +48,14 @@ func (cm *CacheManager) ensureCacheDir() error {
 	return os.MkdirAll(cm.cacheDir, 0755)
 }
 
+// GetExportPath returns the full path for an exported file and ensures the cache directory exists
+func (cm *CacheManager) GetExportPath(filename string) (string, error) {
+	if err := cm.ensureCacheDir(); err != nil {
+		return "", err
+	}
+	return filepath.Join(cm.cacheDir, filename), nil
+}
+
 // ShouldCache returns true if content should be cached (based on size threshold)
 func (cm *CacheManager) ShouldCache(content string) bool {
 	return len(content) >= CacheThreshold

@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/user/gsuite-cli/internal/output"
@@ -264,7 +265,12 @@ var slidesExportCmd = &cobra.Command{
 			return nil
 		}
 
-		outputPath := file.Name + "." + slidesExportFormat
+		cm := output.NewCacheManager(profile)
+		outputPath, err := cm.GetExportPath(file.Name + "." + slidesExportFormat)
+		if err != nil {
+			formatter.OutputError("CACHE_ERROR", err.Error())
+			return nil
+		}
 
 		err = driveClient.ExportFile(ctx, presentationID, mimeType, outputPath)
 		if err != nil {
@@ -272,9 +278,17 @@ var slidesExportCmd = &cobra.Command{
 			return nil
 		}
 
+		// Get file info for metadata
+		fileInfo, err := os.Stat(outputPath)
+		if err != nil {
+			formatter.OutputError("FILE_ERROR", err.Error())
+			return nil
+		}
+
 		result := map[string]interface{}{
 			"path":    outputPath,
 			"format":  slidesExportFormat,
+			"bytes":   fileInfo.Size(),
 			"message": "Presentation exported successfully",
 		}
 

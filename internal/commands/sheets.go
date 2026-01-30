@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -360,7 +361,12 @@ var sheetsExportCmd = &cobra.Command{
 			return nil
 		}
 
-		outputPath := file.Name + "." + sheetsExportFormat
+		cm := output.NewCacheManager(profile)
+		outputPath, err := cm.GetExportPath(file.Name + "." + sheetsExportFormat)
+		if err != nil {
+			formatter.OutputError("CACHE_ERROR", err.Error())
+			return nil
+		}
 
 		err = driveClient.ExportFile(ctx, spreadsheetID, mimeType, outputPath)
 		if err != nil {
@@ -368,9 +374,17 @@ var sheetsExportCmd = &cobra.Command{
 			return nil
 		}
 
+		// Get file info for metadata
+		fileInfo, err := os.Stat(outputPath)
+		if err != nil {
+			formatter.OutputError("FILE_ERROR", err.Error())
+			return nil
+		}
+
 		result := map[string]interface{}{
 			"path":    outputPath,
 			"format":  sheetsExportFormat,
+			"bytes":   fileInfo.Size(),
 			"message": "Spreadsheet exported successfully",
 		}
 
