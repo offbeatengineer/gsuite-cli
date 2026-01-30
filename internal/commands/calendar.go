@@ -134,7 +134,7 @@ var calendarEventsCmd = &cobra.Command{
 		}
 
 		if calendarEventsTo != "" {
-			timeMax, err = parseDateTime(calendarEventsTo)
+			timeMax, err = parseDateTimeAsEndOfDay(calendarEventsTo)
 			if err != nil {
 				formatter.OutputError("INVALID_DATE", "invalid --to date: "+err.Error())
 				return nil
@@ -458,24 +458,49 @@ var calendarDeleteCmd = &cobra.Command{
 
 // parseDateTime parses various date/time formats
 func parseDateTime(s string) (time.Time, error) {
-	formats := []string{
+	t, _, err := parseDateTimeWithInfo(s)
+	return t, err
+}
+
+// parseDateTimeAsEndOfDay parses a date/time string, and if it's a date-only
+// format, returns the end of that day (23:59:59) instead of the start.
+func parseDateTimeAsEndOfDay(s string) (time.Time, error) {
+	t, isDateOnly, err := parseDateTimeWithInfo(s)
+	if err != nil {
+		return t, err
+	}
+	if isDateOnly {
+		return time.Date(t.Year(), t.Month(), t.Day(), 23, 59, 59, 0, t.Location()), nil
+	}
+	return t, nil
+}
+
+// parseDateTimeWithInfo parses various date/time formats and returns whether
+// the input was a date-only format (no time component).
+func parseDateTimeWithInfo(s string) (time.Time, bool, error) {
+	s = strings.TrimSpace(s)
+
+	// Try date-time formats first
+	dateTimeFormats := []string{
 		time.RFC3339,
 		"2006-01-02T15:04:05",
 		"2006-01-02 15:04:05",
 		"2006-01-02T15:04",
 		"2006-01-02 15:04",
-		"2006-01-02",
 	}
 
-	s = strings.TrimSpace(s)
-
-	for _, format := range formats {
+	for _, format := range dateTimeFormats {
 		if t, err := time.ParseInLocation(format, s, time.Local); err == nil {
-			return t, nil
+			return t, false, nil
 		}
 	}
 
-	return time.Time{}, fmt.Errorf("unable to parse date/time: %s", s)
+	// Try date-only format
+	if t, err := time.ParseInLocation("2006-01-02", s, time.Local); err == nil {
+		return t, true, nil
+	}
+
+	return time.Time{}, false, fmt.Errorf("unable to parse date/time: %s", s)
 }
 
 func init() {
