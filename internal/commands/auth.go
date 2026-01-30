@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/user/gsuite-cli/internal/auth"
 	"google.golang.org/api/gmail/v1"
 	"google.golang.org/api/option"
 )
@@ -34,6 +35,10 @@ var authLoginCmd = &cobra.Command{
 			return nil
 		}
 
+		// Track the profile
+		tracker := auth.NewProfileTracker()
+		tracker.Add(profile)
+
 		formatter.OutputMessage("Authentication successful")
 		return nil
 	},
@@ -54,6 +59,10 @@ var authLogoutCmd = &cobra.Command{
 			formatter.OutputError("AUTH_ERROR", err.Error())
 			return nil
 		}
+
+		// Remove profile from tracking
+		tracker := auth.NewProfileTracker()
+		tracker.Remove(profile)
 
 		formatter.OutputMessage("Logged out successfully")
 		return nil
@@ -101,8 +110,64 @@ var authStatusCmd = &cobra.Command{
 	},
 }
 
+var authListCmd = &cobra.Command{
+	Use:   "list",
+	Short: "List all profiles",
+	Long:  `List all authenticated profiles.`,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		tracker := auth.NewProfileTracker()
+		profiles, err := tracker.List()
+		if err != nil {
+			formatter.OutputError("ERROR", err.Error())
+			return nil
+		}
+
+		type profileOutput struct {
+			Profile       string `json:"profile"`
+			Authenticated bool   `json:"authenticated"`
+			Account       string `json:"account,omitempty"`
+		}
+
+		items := make([]profileOutput, 0, len(profiles))
+		ctx := context.Background()
+
+		for _, p := range profiles {
+			item := profileOutput{
+				Profile:       p,
+				Authenticated: false,
+			}
+
+			// Check if token exists and get account email
+			tokenStore := auth.NewTokenStore(p)
+			if tokenStore.HasToken() {
+				item.Authenticated = true
+
+				// Try to get account email
+				if cfg != nil && cfg.ClientID != "" && cfg.ClientSecret != "" {
+					oauthClient := auth.NewOAuthClient(cfg.ClientID, cfg.ClientSecret, p)
+					httpClient, err := oauthClient.GetHTTPClient(ctx)
+					if err == nil {
+						gmailService, err := gmail.NewService(ctx, option.WithHTTPClient(httpClient))
+						if err == nil {
+							gmailProfile, err := gmailService.Users.GetProfile("me").Context(ctx).Do()
+							if err == nil {
+								item.Account = gmailProfile.EmailAddress
+							}
+						}
+					}
+				}
+			}
+
+			items = append(items, item)
+		}
+
+		return formatter.OutputData(items)
+	},
+}
+
 func init() {
 	authCmd.AddCommand(authLoginCmd)
 	authCmd.AddCommand(authLogoutCmd)
 	authCmd.AddCommand(authStatusCmd)
+	authCmd.AddCommand(authListCmd)
 }

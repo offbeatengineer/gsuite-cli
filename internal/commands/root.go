@@ -83,6 +83,12 @@ func requireAuth(ctx context.Context) (*auth.OAuthClient, error) {
 	}
 
 	if !client.IsAuthenticated() {
+		// Check if other profiles are available
+		tracker := auth.NewProfileTracker()
+		profiles, _ := tracker.List()
+		if len(profiles) > 0 {
+			return nil, fmt.Errorf("profile '%s' not authenticated. Available: %v", profile, profiles)
+		}
 		return nil, fmt.Errorf("not authenticated - run: gsuite auth login")
 	}
 

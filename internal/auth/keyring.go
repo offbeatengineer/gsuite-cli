@@ -3,6 +3,10 @@ package auth
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
 
 	"github.com/zalando/go-keyring"
 	"golang.org/x/oauth2"
@@ -72,4 +76,110 @@ func (ts *TokenStore) DeleteToken() error {
 func (ts *TokenStore) HasToken() bool {
 	_, err := keyring.Get(serviceName, ts.keyName())
 	return err == nil
+}
+
+// ProfileTracker manages the list of known profiles
+type ProfileTracker struct {
+	mu       sync.RWMutex
+	filePath string
+}
+
+type profileData struct {
+	Profiles []string `json:"profiles"`
+}
+
+// NewProfileTracker creates a new profile tracker
+func NewProfileTracker() *ProfileTracker {
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		homeDir = "."
+	}
+	return &ProfileTracker{
+		filePath: filepath.Join(homeDir, ".gsuite-cli", "profiles.json"),
+	}
+}
+
+// load reads profiles from disk
+func (pt *ProfileTracker) load() ([]string, error) {
+	data, err := os.ReadFile(pt.filePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []string{}, nil
+		}
+		return nil, err
+	}
+
+	var stored profileData
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return []string{}, nil // Invalid JSON, start fresh
+	}
+
+	return stored.Profiles, nil
+}
+
+// save writes profiles to disk
+func (pt *ProfileTracker) save(profiles []string) error {
+	dir := filepath.Dir(pt.filePath)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+
+	stored := profileData{Profiles: profiles}
+	data, err := json.MarshalIndent(stored, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(pt.filePath, data, 0644)
+}
+
+// Add adds a profile to the tracked list
+func (pt *ProfileTracker) Add(profile string) error {
+	pt.mu.Lock()
+	defer pt.mu.Unlock()
+
+	profiles, err := pt.load()
+	if err != nil {
+		return err
+	}
+
+	// Check if already exists
+	for _, p := range profiles {
+		if p == profile {
+			return nil // Already tracked
+		}
+	}
+
+	profiles = append(profiles, profile)
+	sort.Strings(profiles)
+	return pt.save(profiles)
+}
+
+// Remove removes a profile from the tracked list
+func (pt *ProfileTracker) Remove(profile string) error {
+	pt.mu.Lock()
+	defer pt.mu.Unlock()
+
+	profiles, err := pt.load()
+	if err != nil {
+		return err
+	}
+
+	// Filter out the profile
+	filtered := make([]string, 0, len(profiles))
+	for _, p := range profiles {
+		if p != profile {
+			filtered = append(filtered, p)
+		}
+	}
+
+	return pt.save(filtered)
+}
+
+// List returns all tracked profiles
+func (pt *ProfileTracker) List() ([]string, error) {
+	pt.mu.RLock()
+	defer pt.mu.RUnlock()
+
+	return pt.load()
 }
