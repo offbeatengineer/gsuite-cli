@@ -53,7 +53,9 @@ func (cm *CacheManager) GetExportPath(filename string) (string, error) {
 	if err := cm.ensureCacheDir(); err != nil {
 		return "", err
 	}
-	return filepath.Join(cm.cacheDir, filename), nil
+	// Sanitize filename to remove path separators and other problematic characters
+	sanitized := sanitizeID(filename)
+	return filepath.Join(cm.cacheDir, sanitized), nil
 }
 
 // ShouldCache returns true if content should be cached (based on size threshold)

@@ -14,7 +14,8 @@ import (
 
 // Client wraps the Google Drive API service
 type Client struct {
-	service *drive.Service
+	service    *drive.Service
+	httpClient *http.Client
 }
 
 // NewClient creates a new Drive client
@@ -24,7 +25,10 @@ func NewClient(ctx context.Context, httpClient *http.Client) (*Client, error) {
 		return nil, fmt.Errorf("failed to create Drive service: %w", err)
 	}
 
-	return &Client{service: service}, nil
+	return &Client{
+		service:    service,
+		httpClient: httpClient,
+	}, nil
 }
 
 // File represents a simplified Drive file
@@ -151,13 +155,38 @@ func (c *Client) DownloadFile(ctx context.Context, fileID, outputPath string) er
 	return nil
 }
 
-// ExportFile exports a Google Workspace file to the specified format
+// ExportFile exports a Google Workspace file to the specified format.
+// Uses exportLinks to bypass the 10MB limit of the Files.Export API.
 func (c *Client) ExportFile(ctx context.Context, fileID, mimeType, outputPath string) error {
-	resp, err := c.service.Files.Export(fileID, mimeType).Context(ctx).Download()
+	// Get file metadata with exportLinks
+	file, err := c.service.Files.Get(fileID).
+		Fields("exportLinks").
+		Context(ctx).Do()
 	if err != nil {
-		return fmt.Errorf("failed to export file: %w", err)
+		return fmt.Errorf("failed to get file metadata: %w", err)
+	}
+
+	// Find the export URL for the requested MIME type
+	exportURL, ok := file.ExportLinks[mimeType]
+	if !ok {
+		return fmt.Errorf("export format not available for this file type")
+	}
+
+	// Download from the export URL using the authenticated HTTP client
+	req, err := http.NewRequestWithContext(ctx, "GET", exportURL, nil)
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to download export: %w", err)
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("export failed with status: %s", resp.Status)
+	}
 
 	out, err := os.Create(outputPath)
 	if err != nil {
