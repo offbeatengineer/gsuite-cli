@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/zhiyand/gsuite-cli/internal/output"
-	"github.com/zhiyand/gsuite-cli/internal/services/gmail"
+	"github.com/offbeatengineer/gsuite-cli/internal/output"
+	"github.com/offbeatengineer/gsuite-cli/internal/services/gmail"
 )
 
 var gmailCmd = &cobra.Command{

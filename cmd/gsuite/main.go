@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/zhiyand/gsuite-cli/internal/commands"
+	"github.com/offbeatengineer/gsuite-cli/internal/commands"
 )
 
 func main() {

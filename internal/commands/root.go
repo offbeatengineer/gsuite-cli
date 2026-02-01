@@ -6,9 +6,9 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	"github.com/zhiyand/gsuite-cli/internal/auth"
-	"github.com/zhiyand/gsuite-cli/internal/config"
-	"github.com/zhiyand/gsuite-cli/internal/output"
+	"github.com/offbeatengineer/gsuite-cli/internal/auth"
+	"github.com/offbeatengineer/gsuite-cli/internal/config"
+	"github.com/offbeatengineer/gsuite-cli/internal/output"
 )
 
 var (

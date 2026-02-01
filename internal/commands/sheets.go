@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/zhiyand/gsuite-cli/internal/output"
-	"github.com/zhiyand/gsuite-cli/internal/services/drive"
-	"github.com/zhiyand/gsuite-cli/internal/services/sheets"
+	"github.com/offbeatengineer/gsuite-cli/internal/output"
+	"github.com/offbeatengineer/gsuite-cli/internal/services/drive"
+	"github.com/offbeatengineer/gsuite-cli/internal/services/sheets"
 )
 
 var sheetsCmd = &cobra.Command{

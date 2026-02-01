@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/zhiyand/gsuite-cli/internal/output"
-	"github.com/zhiyand/gsuite-cli/internal/services/calendar"
+	"github.com/offbeatengineer/gsuite-cli/internal/output"
+	"github.com/offbeatengineer/gsuite-cli/internal/services/calendar"
 )
 
 var calendarCmd = &cobra.Command{

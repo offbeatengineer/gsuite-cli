@@ -5,9 +5,9 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	"github.com/zhiyand/gsuite-cli/internal/output"
-	"github.com/zhiyand/gsuite-cli/internal/services/docs"
-	"github.com/zhiyand/gsuite-cli/internal/services/drive"
+	"github.com/offbeatengineer/gsuite-cli/internal/output"
+	"github.com/offbeatengineer/gsuite-cli/internal/services/docs"
+	"github.com/offbeatengineer/gsuite-cli/internal/services/drive"
 )
 
 var docsCmd = &cobra.Command{

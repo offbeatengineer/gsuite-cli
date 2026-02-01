@@ -33,11 +33,11 @@ archives:
 
 brews:
   - repository:
-      owner: zhiyand
+      owner: offbeatengineer
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
     directory: Formula
-    homepage: "https://github.com/zhiyand/gsuite-cli"
+    homepage: "https://github.com/offbeatengineer/gsuite-cli"
     description: "CLI for Google Workspace APIs (Gmail, Drive, Docs, Sheets, Calendar)"
     license: "MIT"
     install: |

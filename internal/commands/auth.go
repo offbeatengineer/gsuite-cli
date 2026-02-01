@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/zhiyand/gsuite-cli/internal/auth"
+	"github.com/offbeatengineer/gsuite-cli/internal/auth"
 	"google.golang.org/api/gmail/v1"
 	"google.golang.org/api/option"
 )
