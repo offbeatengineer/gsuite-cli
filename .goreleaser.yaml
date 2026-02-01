@@ -1,0 +1,54 @@
+# Core settings
+project_name: gsuite
+version: 2
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - main: ./cmd/gsuite
+    binary: gsuite
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - LICENSE*
+
+brews:
+  - repository:
+      owner: zhiyand
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Formula
+    homepage: "https://github.com/zhiyand/gsuite-cli"
+    description: "CLI for Google Workspace APIs (Gmail, Drive, Docs, Sheets, Calendar)"
+    license: "MIT"
+    install: |
+      bin.install "gsuite"
+    test: |
+      system "#{bin}/gsuite", "--help"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"

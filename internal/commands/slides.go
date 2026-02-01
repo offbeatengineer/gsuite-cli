@@ -5,9 +5,9 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	"github.com/user/gsuite-cli/internal/output"
-	"github.com/user/gsuite-cli/internal/services/drive"
-	"github.com/user/gsuite-cli/internal/services/slides"
+	"github.com/zhiyand/gsuite-cli/internal/output"
+	"github.com/zhiyand/gsuite-cli/internal/services/drive"
+	"github.com/zhiyand/gsuite-cli/internal/services/slides"
 )
 
 var slidesCmd = &cobra.Command{

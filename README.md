@@ -15,16 +15,23 @@ A command-line interface for Google Workspace services (Gmail, Drive, Docs, Shee
 
 ## Installation
 
+### Homebrew (macOS/Linux)
+
+```bash
+brew tap zhiyand/tap
+brew install gsuite
+```
+
 ### From Source
 
 ```bash
-go install github.com/user/gsuite-cli/cmd/gsuite@latest
+go install github.com/zhiyand/gsuite-cli/cmd/gsuite@latest
 ```
 
 ### Build Locally
 
 ```bash
-git clone https://github.com/user/gsuite-cli.git
+git clone https://github.com/zhiyand/gsuite-cli.git
 cd gsuite-cli
 make build
 ```

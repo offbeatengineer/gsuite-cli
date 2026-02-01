@@ -1,4 +1,4 @@
-module github.com/user/gsuite-cli
+module github.com/zhiyand/gsuite-cli
 
 go 1.22
 

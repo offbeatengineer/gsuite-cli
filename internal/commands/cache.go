@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/user/gsuite-cli/internal/output"
+	"github.com/zhiyand/gsuite-cli/internal/output"
 )
 
 var cacheCmd = &cobra.Command{
