@@ -104,7 +104,10 @@ var gmailListCmd = &cobra.Command{
 }
 
 // Get flags
-var gmailGetFormat string
+var (
+	gmailGetFormat     string
+	gmailGetBodyFormat string
+)
 
 var gmailGetCmd = &cobra.Command{
 	Use:   "get <ref>",
@@ -134,7 +137,18 @@ var gmailGetCmd = &cobra.Command{
 		// Resolve ref to ID
 		messageID := output.ResolveRef(args[0])
 
-		message, err := client.GetMessage(ctx, messageID, gmailGetFormat)
+		// Parse body format option
+		bodyFormat := gmail.BodyFormatAuto
+		switch gmailGetBodyFormat {
+		case "markdown":
+			bodyFormat = gmail.BodyFormatMarkdown
+		case "text":
+			bodyFormat = gmail.BodyFormatText
+		case "html":
+			bodyFormat = gmail.BodyFormatHTML
+		}
+
+		message, err := client.GetMessageWithBodyFormat(ctx, messageID, gmailGetFormat, bodyFormat)
 		if err != nil {
 			formatter.OutputError("API_ERROR", err.Error())
 			return nil
@@ -501,6 +515,7 @@ func init() {
 
 	// Get command flags
 	gmailGetCmd.Flags().StringVar(&gmailGetFormat, "format", "full", "Format: full, metadata, minimal")
+	gmailGetCmd.Flags().StringVar(&gmailGetBodyFormat, "body-format", "auto", "Body format: auto (prefer markdown), markdown, text, html")
 
 	// Send command flags
 	gmailSendCmd.Flags().StringSliceVar(&gmailSendTo, "to", nil, "Recipient email addresses")

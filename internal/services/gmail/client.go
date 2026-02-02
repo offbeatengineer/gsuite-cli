@@ -30,6 +30,20 @@ func NewClient(ctx context.Context, httpClient *http.Client) (*Client, error) {
 	}, nil
 }
 
+// BodyFormatOption controls how email body content is extracted and formatted
+type BodyFormatOption string
+
+const (
+	// BodyFormatAuto prefers HTML converted to Markdown, falls back to plain text
+	BodyFormatAuto BodyFormatOption = "auto"
+	// BodyFormatMarkdown converts HTML to Markdown (error if no HTML)
+	BodyFormatMarkdown BodyFormatOption = "markdown"
+	// BodyFormatText returns plain text (strips HTML tags if only HTML exists)
+	BodyFormatText BodyFormatOption = "text"
+	// BodyFormatHTML returns raw HTML content
+	BodyFormatHTML BodyFormatOption = "html"
+)
+
 // Attachment represents an email attachment
 type Attachment struct {
 	Index        int    `json:"index"`
@@ -52,6 +66,7 @@ type Message struct {
 	Snippet     string       `json:"snippet"`
 	Labels      []string     `json:"labels"`
 	Body        string       `json:"body,omitempty"`
+	BodyFormat  string       `json:"bodyFormat,omitempty"` // "markdown", "text", or "html"
 	IsUnread    bool         `json:"isUnread"`
 	Attachments []Attachment `json:"attachments"`
 }
@@ -119,6 +134,11 @@ func (c *Client) ListMessages(ctx context.Context, opts ListOptions) ([]*Message
 
 // GetMessage retrieves a single message
 func (c *Client) GetMessage(ctx context.Context, id, format string) (*Message, error) {
+	return c.GetMessageWithBodyFormat(ctx, id, format, BodyFormatAuto)
+}
+
+// GetMessageWithBodyFormat retrieves a single message with specified body format
+func (c *Client) GetMessageWithBodyFormat(ctx context.Context, id, format string, bodyFormat BodyFormatOption) (*Message, error) {
 	// Valid formats: "minimal", "full", "raw", "metadata"
 	gmailFormat := "metadata"
 	switch format {
@@ -135,7 +155,7 @@ func (c *Client) GetMessage(ctx context.Context, id, format string) (*Message, e
 		return nil, fmt.Errorf("failed to get message: %w", err)
 	}
 
-	return parseMessage(msg), nil
+	return parseMessageWithBodyFormat(msg, bodyFormat), nil
 }
 
 // SendMessage sends a new email
@@ -248,6 +268,10 @@ func (c *Client) SearchMessages(ctx context.Context, query string, maxResults in
 }
 
 func parseMessage(msg *gmail.Message) *Message {
+	return parseMessageWithBodyFormat(msg, BodyFormatAuto)
+}
+
+func parseMessageWithBodyFormat(msg *gmail.Message, bodyFormat BodyFormatOption) *Message {
 	m := &Message{
 		ID:          msg.Id,
 		ThreadID:    msg.ThreadId,
@@ -278,43 +302,136 @@ func parseMessage(msg *gmail.Message) *Message {
 			}
 		}
 
-		// Extract body
-		m.Body = extractBody(msg.Payload)
-
-		// Extract attachments
+		// Extract attachments first (needed for CID replacement)
 		index := 0
 		m.Attachments = extractAttachments(msg.Payload, &index)
+
+		// Extract body with format preference
+		m.Body, m.BodyFormat = extractBodyWithFormat(msg.Payload, m.Attachments, bodyFormat)
 	}
 
 	return m
 }
 
-func extractBody(payload *gmail.MessagePart) string {
+// extractBodyParts recursively finds text/plain and text/html parts from MIME structure
+func extractBodyParts(payload *gmail.MessagePart) (textPart, htmlPart string) {
+	// Check if this part itself has content
 	if payload.Body != nil && payload.Body.Data != "" {
 		data, err := base64.URLEncoding.DecodeString(payload.Body.Data)
 		if err == nil {
-			return string(data)
-		}
-	}
-
-	// Check parts for text/plain
-	for _, part := range payload.Parts {
-		if part.MimeType == "text/plain" && part.Body != nil && part.Body.Data != "" {
-			data, err := base64.URLEncoding.DecodeString(part.Body.Data)
-			if err == nil {
-				return string(data)
+			content := string(data)
+			switch payload.MimeType {
+			case "text/plain":
+				if textPart == "" {
+					textPart = content
+				}
+			case "text/html":
+				if htmlPart == "" {
+					htmlPart = content
+				}
 			}
 		}
 	}
 
-	// Recursively check nested parts
+	// Check direct parts for text/plain and text/html
 	for _, part := range payload.Parts {
-		if body := extractBody(part); body != "" {
-			return body
+		if part.Body != nil && part.Body.Data != "" {
+			data, err := base64.URLEncoding.DecodeString(part.Body.Data)
+			if err == nil {
+				content := string(data)
+				switch part.MimeType {
+				case "text/plain":
+					if textPart == "" {
+						textPart = content
+					}
+				case "text/html":
+					if htmlPart == "" {
+						htmlPart = content
+					}
+				}
+			}
 		}
 	}
 
-	return ""
+	// Recursively check nested parts (for multipart/alternative, multipart/related, etc.)
+	for _, part := range payload.Parts {
+		nestedText, nestedHTML := extractBodyParts(part)
+		if textPart == "" && nestedText != "" {
+			textPart = nestedText
+		}
+		if htmlPart == "" && nestedHTML != "" {
+			htmlPart = nestedHTML
+		}
+	}
+
+	return textPart, htmlPart
+}
+
+// extractBodyWithFormat extracts body content based on format preference
+func extractBodyWithFormat(payload *gmail.MessagePart, attachments []Attachment, format BodyFormatOption) (body, bodyFormat string) {
+	textPart, htmlPart := extractBodyParts(payload)
+
+	switch format {
+	case BodyFormatHTML:
+		// Return raw HTML
+		if htmlPart != "" {
+			return htmlPart, "html"
+		}
+		// Fallback to text if no HTML
+		return textPart, "text"
+
+	case BodyFormatText:
+		// Return plain text, strip HTML if necessary
+		if textPart != "" {
+			return textPart, "text"
+		}
+		if htmlPart != "" {
+			return stripHTMLTags(htmlPart), "text"
+		}
+		return "", "text"
+
+	case BodyFormatMarkdown:
+		// Convert HTML to Markdown
+		if htmlPart != "" {
+			converter := NewHTMLConverter(attachments)
+			markdown, err := converter.Convert(htmlPart)
+			if err != nil {
+				// Fallback to text on conversion error
+				if textPart != "" {
+					return textPart, "text"
+				}
+				return stripHTMLTags(htmlPart), "text"
+			}
+			return markdown, "markdown"
+		}
+		// If no HTML, return text
+		return textPart, "text"
+
+	case BodyFormatAuto:
+		fallthrough
+	default:
+		// Auto: prefer HTML→Markdown, fallback to text
+		if htmlPart != "" {
+			converter := NewHTMLConverter(attachments)
+			markdown, err := converter.Convert(htmlPart)
+			if err != nil {
+				// Fallback to text on conversion error
+				if textPart != "" {
+					return textPart, "text"
+				}
+				return stripHTMLTags(htmlPart), "text"
+			}
+			return markdown, "markdown"
+		}
+		// No HTML available, use plain text
+		return textPart, "text"
+	}
+}
+
+// extractBody is kept for backward compatibility (used by ListMessages)
+func extractBody(payload *gmail.MessagePart) string {
+	body, _ := extractBodyWithFormat(payload, nil, BodyFormatAuto)
+	return body
 }
 
 // extractAttachments recursively extracts attachment info from MIME parts

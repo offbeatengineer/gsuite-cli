@@ -30,7 +30,7 @@ List commands return short refs that can be used in subsequent commands:
 ### Commands
 ```bash
 gsuite gmail list [--limit N] [--unread] [--label LABEL] [--query "search"]
-gsuite gmail get <ref>
+gsuite gmail get <ref> [--body-format auto|markdown|text|html]
 gsuite gmail send --to "email" --subject "subj" --body "text"
 gsuite gmail reply <ref> --body "text" [--all]
 gsuite gmail search "query"
@@ -67,6 +67,14 @@ gsuite gmail attachment download <ref> <index> [--output path]
    - Default path: `.gsuite-cli/cache/<profile>/attachment-<msgId>-<filename>`
    - Use `--output` to specify a custom path
 
+7. **`--body-format` controls email body output**
+   - `auto` (default): Prefers HTML converted to Markdown, falls back to plain text
+   - `markdown`: Forces HTML to Markdown conversion
+   - `text`: Returns plain text (strips HTML if only HTML exists)
+   - `html`: Returns raw HTML content
+   - Tables, links, and formatting are preserved in Markdown output
+   - Inline images (CID) are replaced with `[Inline Image: attachment N]` placeholders
+
 ### Examples
 ```bash
 # List unread inbox messages (CORRECT way)
@@ -79,6 +87,12 @@ gsuite gmail search "from:boss@company.com after:2024/01/01"
 # Read and reply
 gsuite gmail get m1
 gsuite gmail reply m1 --body "Thanks for the update!"
+
+# Get email body in different formats
+gsuite gmail get m1                          # Auto: Markdown if HTML exists
+gsuite gmail get m1 --body-format markdown   # Force Markdown
+gsuite gmail get m1 --body-format text       # Plain text only
+gsuite gmail get m1 --body-format html       # Raw HTML
 
 # View attachments (shown in get output)
 gsuite gmail search "has:attachment" --limit 1
