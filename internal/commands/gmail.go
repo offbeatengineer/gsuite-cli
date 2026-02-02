@@ -2,6 +2,8 @@ package commands
 
 import (
 	"context"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -147,16 +149,17 @@ var gmailGetCmd = &cobra.Command{
 				if cacheErr == nil {
 					// Return metadata with cache info instead of full body
 					result := map[string]interface{}{
-						"id":       message.ID,
-						"threadId": message.ThreadID,
-						"subject":  message.Subject,
-						"from":     message.From,
-						"to":       message.To,
-						"date":     message.Date,
-						"snippet":  message.Snippet,
-						"labels":   message.Labels,
-						"isUnread": message.IsUnread,
-						"cached":   cacheInfo,
+						"id":          message.ID,
+						"threadId":    message.ThreadID,
+						"subject":     message.Subject,
+						"from":        message.From,
+						"to":          message.To,
+						"date":        message.Date,
+						"snippet":     message.Snippet,
+						"labels":      message.Labels,
+						"isUnread":    message.IsUnread,
+						"attachments": message.Attachments,
+						"cached":      cacheInfo,
 					}
 					return formatter.OutputData(result)
 				}
@@ -398,6 +401,97 @@ var gmailLabelsCmd = &cobra.Command{
 	},
 }
 
+// Attachment commands
+var gmailAttachmentCmd = &cobra.Command{
+	Use:   "attachment",
+	Short: "Attachment operations",
+	Long:  `Manage Gmail message attachments.`,
+}
+
+// Attachment download flags
+var gmailAttachmentDownloadOutput string
+
+var gmailAttachmentDownloadCmd = &cobra.Command{
+	Use:   "download <message-ref> <attachment-index>",
+	Short: "Download an attachment",
+	Long:  `Download an attachment from a Gmail message by index. Use 'gmail get' to see available attachments.`,
+	Args:  cobra.ExactArgs(2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		ctx := context.Background()
+		oauthClient, err := requireAuth(ctx)
+		if err != nil {
+			formatter.OutputError("AUTH_REQUIRED", err.Error())
+			return nil
+		}
+
+		httpClient, err := oauthClient.GetHTTPClient(ctx)
+		if err != nil {
+			formatter.OutputError("AUTH_ERROR", err.Error())
+			return nil
+		}
+
+		client, err := gmail.NewClient(ctx, httpClient)
+		if err != nil {
+			formatter.OutputError("API_ERROR", err.Error())
+			return nil
+		}
+
+		// Resolve ref to ID
+		messageID := output.ResolveRef(args[0])
+
+		// Parse attachment index
+		index, err := strconv.Atoi(args[1])
+		if err != nil {
+			formatter.OutputError("INVALID_ARGS", "attachment index must be a number")
+			return nil
+		}
+
+		// Get attachment info
+		att, err := client.GetAttachmentByIndex(ctx, messageID, index)
+		if err != nil {
+			formatter.OutputError("API_ERROR", err.Error())
+			return nil
+		}
+
+		// Download attachment data
+		data, err := client.DownloadAttachment(ctx, messageID, att.AttachmentID)
+		if err != nil {
+			formatter.OutputError("API_ERROR", err.Error())
+			return nil
+		}
+
+		// Determine output path
+		var outputPath string
+		if gmailAttachmentDownloadOutput != "" {
+			outputPath = gmailAttachmentDownloadOutput
+		} else {
+			// Use cache directory
+			cm := output.NewCacheManager(profile)
+			outputPath, err = cm.GetAttachmentPath(messageID, att.Filename)
+			if err != nil {
+				formatter.OutputError("CACHE_ERROR", err.Error())
+				return nil
+			}
+		}
+
+		// Write file
+		if err := os.WriteFile(outputPath, data, 0644); err != nil {
+			formatter.OutputError("FILE_ERROR", err.Error())
+			return nil
+		}
+
+		result := map[string]interface{}{
+			"path":     outputPath,
+			"filename": att.Filename,
+			"mimeType": att.MimeType,
+			"bytes":    len(data),
+			"message":  "Attachment downloaded successfully",
+		}
+
+		return formatter.OutputData(result)
+	},
+}
+
 func init() {
 	// List command flags
 	gmailListCmd.Flags().StringVar(&gmailListLabel, "label", "", "Filter by label")
@@ -420,6 +514,12 @@ func init() {
 	// Search command flags
 	gmailSearchCmd.Flags().Int64Var(&gmailSearchLimit, "limit", 10, "Maximum number of results")
 
+	// Attachment download flags
+	gmailAttachmentDownloadCmd.Flags().StringVar(&gmailAttachmentDownloadOutput, "output", "", "Output file path (default: cache directory)")
+
+	// Add attachment subcommands
+	gmailAttachmentCmd.AddCommand(gmailAttachmentDownloadCmd)
+
 	// Add subcommands
 	gmailCmd.AddCommand(gmailListCmd)
 	gmailCmd.AddCommand(gmailGetCmd)
@@ -427,4 +527,5 @@ func init() {
 	gmailCmd.AddCommand(gmailReplyCmd)
 	gmailCmd.AddCommand(gmailSearchCmd)
 	gmailCmd.AddCommand(gmailLabelsCmd)
+	gmailCmd.AddCommand(gmailAttachmentCmd)
 }

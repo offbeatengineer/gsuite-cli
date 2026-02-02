@@ -58,6 +58,20 @@ func (cm *CacheManager) GetExportPath(filename string) (string, error) {
 	return filepath.Join(cm.cacheDir, sanitized), nil
 }
 
+// GetAttachmentPath returns the full path for an attachment file and ensures the cache directory exists
+// The path includes the message ID to handle duplicate filenames across messages
+func (cm *CacheManager) GetAttachmentPath(messageID, filename string) (string, error) {
+	if err := cm.ensureCacheDir(); err != nil {
+		return "", err
+	}
+	// Sanitize both messageID and filename
+	sanitizedMsgID := sanitizeID(messageID)
+	sanitizedFilename := sanitizeID(filename)
+	// Use format: attachment-{msgID}-{filename}
+	finalFilename := fmt.Sprintf("attachment-%s-%s", sanitizedMsgID, sanitizedFilename)
+	return filepath.Join(cm.cacheDir, finalFilename), nil
+}
+
 // ShouldCache returns true if content should be cached (based on size threshold)
 func (cm *CacheManager) ShouldCache(content string) bool {
 	return len(content) >= CacheThreshold

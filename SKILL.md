@@ -35,6 +35,7 @@ gsuite gmail send --to "email" --subject "subj" --body "text"
 gsuite gmail reply <ref> --body "text" [--all]
 gsuite gmail search "query"
 gsuite gmail labels
+gsuite gmail attachment download <ref> <index> [--output path]
 ```
 
 ### ⚠️ Conventions & Gotchas
@@ -56,6 +57,16 @@ gsuite gmail labels
    - No HTML formatting supported
    - Newlines work: `--body "Line 1\n\nLine 2"`
 
+5. **Attachments are shown in `get` output**
+   - `gmail get` includes an `attachments` array with metadata
+   - Use `gmail attachment download <ref> <index>` to download
+   - Index is 1-based (first attachment is 1, not 0)
+   - Inline images (embedded in HTML) have `isInline: true`
+
+6. **Attachment downloads go to cache by default**
+   - Default path: `.gsuite-cli/cache/<profile>/attachment-<msgId>-<filename>`
+   - Use `--output` to specify a custom path
+
 ### Examples
 ```bash
 # List unread inbox messages (CORRECT way)
@@ -68,6 +79,16 @@ gsuite gmail search "from:boss@company.com after:2024/01/01"
 # Read and reply
 gsuite gmail get m1
 gsuite gmail reply m1 --body "Thanks for the update!"
+
+# View attachments (shown in get output)
+gsuite gmail search "has:attachment" --limit 1
+gsuite gmail get m1  # Shows attachments array
+
+# Download attachment (1-based index)
+gsuite gmail attachment download m1 1
+
+# Download to specific path
+gsuite gmail attachment download m1 2 --output "./report.pdf"
 ```
 
 ---

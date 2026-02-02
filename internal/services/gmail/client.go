@@ -30,18 +30,30 @@ func NewClient(ctx context.Context, httpClient *http.Client) (*Client, error) {
 	}, nil
 }
 
+// Attachment represents an email attachment
+type Attachment struct {
+	Index        int    `json:"index"`
+	Filename     string `json:"filename"`
+	MimeType     string `json:"mimeType"`
+	Size         int64  `json:"size"`
+	AttachmentID string `json:"attachmentId"`
+	IsInline     bool   `json:"isInline"`
+	ContentID    string `json:"contentId,omitempty"`
+}
+
 // Message represents a simplified email message
 type Message struct {
-	ID       string   `json:"id"`
-	ThreadID string   `json:"threadId"`
-	Subject  string   `json:"subject"`
-	From     string   `json:"from"`
-	To       []string `json:"to"`
-	Date     string   `json:"date"`
-	Snippet  string   `json:"snippet"`
-	Labels   []string `json:"labels"`
-	Body     string   `json:"body,omitempty"`
-	IsUnread bool     `json:"isUnread"`
+	ID          string       `json:"id"`
+	ThreadID    string       `json:"threadId"`
+	Subject     string       `json:"subject"`
+	From        string       `json:"from"`
+	To          []string     `json:"to"`
+	Date        string       `json:"date"`
+	Snippet     string       `json:"snippet"`
+	Labels      []string     `json:"labels"`
+	Body        string       `json:"body,omitempty"`
+	IsUnread    bool         `json:"isUnread"`
+	Attachments []Attachment `json:"attachments"`
 }
 
 // Label represents a Gmail label
@@ -237,10 +249,11 @@ func (c *Client) SearchMessages(ctx context.Context, query string, maxResults in
 
 func parseMessage(msg *gmail.Message) *Message {
 	m := &Message{
-		ID:       msg.Id,
-		ThreadID: msg.ThreadId,
-		Snippet:  msg.Snippet,
-		Labels:   msg.LabelIds,
+		ID:          msg.Id,
+		ThreadID:    msg.ThreadId,
+		Snippet:     msg.Snippet,
+		Labels:      msg.LabelIds,
+		Attachments: []Attachment{}, // Initialize to empty slice, not nil
 	}
 
 	// Check if unread
@@ -267,6 +280,10 @@ func parseMessage(msg *gmail.Message) *Message {
 
 		// Extract body
 		m.Body = extractBody(msg.Payload)
+
+		// Extract attachments
+		index := 0
+		m.Attachments = extractAttachments(msg.Payload, &index)
 	}
 
 	return m
@@ -298,4 +315,82 @@ func extractBody(payload *gmail.MessagePart) string {
 	}
 
 	return ""
+}
+
+// extractAttachments recursively extracts attachment info from MIME parts
+func extractAttachments(payload *gmail.MessagePart, index *int) []Attachment {
+	var attachments []Attachment
+
+	// Check if this part is an attachment
+	if payload.Body != nil && payload.Body.AttachmentId != "" {
+		*index++
+		att := Attachment{
+			Index:        *index,
+			Filename:     payload.Filename,
+			MimeType:     payload.MimeType,
+			Size:         payload.Body.Size,
+			AttachmentID: payload.Body.AttachmentId,
+		}
+
+		// Check for Content-ID header to determine if inline
+		for _, h := range payload.Headers {
+			if strings.EqualFold(h.Name, "Content-ID") {
+				att.IsInline = true
+				att.ContentID = h.Value
+				break
+			}
+		}
+
+		// If filename is empty but has Content-ID, try to generate a name
+		if att.Filename == "" && att.ContentID != "" {
+			// Extract extension from mime type
+			ext := ""
+			if strings.HasPrefix(att.MimeType, "image/") {
+				ext = "." + strings.TrimPrefix(att.MimeType, "image/")
+			}
+			att.Filename = fmt.Sprintf("inline-%d%s", *index, ext)
+		}
+
+		attachments = append(attachments, att)
+	}
+
+	// Recursively check nested parts
+	for _, part := range payload.Parts {
+		attachments = append(attachments, extractAttachments(part, index)...)
+	}
+
+	return attachments
+}
+
+// DownloadAttachment downloads an attachment and returns the decoded bytes
+func (c *Client) DownloadAttachment(ctx context.Context, messageID, attachmentID string) ([]byte, error) {
+	att, err := c.service.Users.Messages.Attachments.Get(c.userID, messageID, attachmentID).Context(ctx).Do()
+	if err != nil {
+		return nil, fmt.Errorf("failed to download attachment: %w", err)
+	}
+
+	data, err := base64.URLEncoding.DecodeString(att.Data)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode attachment data: %w", err)
+	}
+
+	return data, nil
+}
+
+// GetAttachmentByIndex returns attachment info by 1-based index
+func (c *Client) GetAttachmentByIndex(ctx context.Context, messageID string, index int) (*Attachment, error) {
+	msg, err := c.GetMessage(ctx, messageID, "full")
+	if err != nil {
+		return nil, err
+	}
+
+	if len(msg.Attachments) == 0 {
+		return nil, fmt.Errorf("message has no attachments")
+	}
+
+	if index < 1 || index > len(msg.Attachments) {
+		return nil, fmt.Errorf("attachment index %d out of range (1-%d)", index, len(msg.Attachments))
+	}
+
+	return &msg.Attachments[index-1], nil
 }
