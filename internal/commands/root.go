@@ -13,7 +13,8 @@ import (
 
 var (
 	// Global flags
-	profile string
+	profile      string
+	outputFormat string
 
 	// Shared instances
 	cfg       *config.Config
@@ -38,6 +39,7 @@ var rootCmd = &cobra.Command{
 
 		// Initialize formatter
 		formatter = output.NewFormatter()
+		formatter.SetFormat(outputFormat)
 
 		return nil
 	},
@@ -56,6 +58,7 @@ func Execute() {
 func init() {
 	// Global flags
 	rootCmd.PersistentFlags().StringVarP(&profile, "profile", "p", "default", "Profile name")
+	rootCmd.PersistentFlags().StringVarP(&outputFormat, "output", "o", "toon", "Output format (toon, json)")
 
 	// Add subcommands
 	rootCmd.AddCommand(authCmd)

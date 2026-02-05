@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+
+	toon "github.com/toon-format/toon-go"
 )
 
 // Response represents a standard API response
@@ -31,6 +33,7 @@ type ErrorInfo struct {
 type Formatter struct {
 	writer   io.Writer
 	refStore *RefStore
+	format   string
 }
 
 // NewFormatter creates a new formatter
@@ -38,12 +41,18 @@ func NewFormatter() *Formatter {
 	return &Formatter{
 		writer:   os.Stdout,
 		refStore: GetGlobalRefStore(),
+		format:   "toon",
 	}
 }
 
 // SetWriter sets the output writer
 func (f *Formatter) SetWriter(w io.Writer) {
 	f.writer = w
+}
+
+// SetFormat sets the output format (toon or json)
+func (f *Formatter) SetFormat(format string) {
+	f.format = format
 }
 
 // Output outputs a successful response with data
@@ -84,9 +93,31 @@ func (f *Formatter) OutputMessage(message string) error {
 }
 
 func (f *Formatter) write(resp Response) error {
+	switch f.format {
+	case "json":
+		return f.writeJSON(resp)
+	default: // "toon" (default)
+		return f.writeTOON(resp)
+	}
+}
+
+func (f *Formatter) writeJSON(resp Response) error {
 	encoder := json.NewEncoder(f.writer)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(resp)
+}
+
+func (f *Formatter) writeTOON(resp Response) error {
+	encoded, err := toon.Marshal(resp, toon.WithLengthMarkers(true))
+	if err != nil {
+		return err
+	}
+	_, err = f.writer.Write(encoded)
+	if err != nil {
+		return err
+	}
+	_, err = f.writer.Write([]byte("\n"))
+	return err
 }
 
 // ClearRefs clears the reference store (call at start of listing commands)
