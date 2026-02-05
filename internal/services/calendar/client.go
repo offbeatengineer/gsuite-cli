@@ -144,7 +144,7 @@ type CreateEventOptions struct {
 	Location    string
 	Start       time.Time
 	End         time.Time
-	TimeZone    string
+	Attendees   []string
 }
 
 // CreateEvent creates a new calendar event
@@ -154,23 +154,24 @@ func (c *Client) CreateEvent(ctx context.Context, opts CreateEventOptions) (*Eve
 		calendarID = "primary"
 	}
 
-	timeZone := opts.TimeZone
-	if timeZone == "" {
-		timeZone = "UTC"
-	}
-
 	evt := &calendar.Event{
 		Summary:     opts.Summary,
 		Description: opts.Description,
 		Location:    opts.Location,
 		Start: &calendar.EventDateTime{
 			DateTime: opts.Start.Format(time.RFC3339),
-			TimeZone: timeZone,
 		},
 		End: &calendar.EventDateTime{
 			DateTime: opts.End.Format(time.RFC3339),
-			TimeZone: timeZone,
 		},
+	}
+
+	// Add attendees if provided
+	if len(opts.Attendees) > 0 {
+		evt.Attendees = make([]*calendar.EventAttendee, len(opts.Attendees))
+		for i, email := range opts.Attendees {
+			evt.Attendees[i] = &calendar.EventAttendee{Email: email}
+		}
 	}
 
 	created, err := c.service.Events.Insert(calendarID, evt).Context(ctx).Do()
@@ -190,6 +191,7 @@ type UpdateEventOptions struct {
 	Location    *string
 	Start       *time.Time
 	End         *time.Time
+	Attendees   *[]string
 }
 
 // UpdateEvent updates an existing calendar event
@@ -220,6 +222,12 @@ func (c *Client) UpdateEvent(ctx context.Context, opts UpdateEventOptions) (*Eve
 	}
 	if opts.End != nil {
 		existing.End.DateTime = opts.End.Format(time.RFC3339)
+	}
+	if opts.Attendees != nil {
+		existing.Attendees = make([]*calendar.EventAttendee, len(*opts.Attendees))
+		for i, email := range *opts.Attendees {
+			existing.Attendees[i] = &calendar.EventAttendee{Email: email}
+		}
 	}
 
 	updated, err := c.service.Events.Update(calendarID, opts.EventID, existing).Context(ctx).Do()

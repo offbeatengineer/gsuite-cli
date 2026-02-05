@@ -114,8 +114,8 @@ gsuite gmail attachment download m1 2 --output "./report.pdf"
 gsuite calendar list
 gsuite calendar events [calendar-id] [--from "date"] [--to "date"] [--limit N]
 gsuite calendar get <ref> [--calendar "calendar-id"]
-gsuite calendar create --title "title" --start "datetime" --end "datetime" [--location "loc"] [--description "desc"]
-gsuite calendar update <ref> [--title "new"] [--start "datetime"] [--end "datetime"]
+gsuite calendar create --title "title" --start "datetime" --end "datetime" [--location "loc"] [--description "desc"] [--attendees "email1,email2"]
+gsuite calendar update <ref> [--title "new"] [--start "datetime"] [--end "datetime"] [--attendees "email1,email2"]
 gsuite calendar delete <ref>
 ```
 
@@ -135,6 +135,11 @@ gsuite calendar delete <ref>
 4. **Refs reset on each `list` or `events` command**
    - Use event refs (e1, e2) immediately after listing
 
+5. **Attendees are comma-separated emails**
+   - `--attendees "alice@co.com,bob@co.com"`
+   - Invites are sent automatically by Google Calendar
+   - When updating, `--attendees` replaces all existing attendees
+
 ### Examples
 ```bash
 # List today's events (default behavior)
@@ -145,6 +150,12 @@ gsuite calendar events --from "2024-01-15" --to "2024-01-20"
 
 # Create a meeting
 gsuite calendar create --title "Team Sync" --start "2024-01-15T14:00" --end "2024-01-15T15:00" --location "Room A"
+
+# Create a meeting with invitees
+gsuite calendar create --title "Project Kickoff" --start "2024-01-15T10:00" --end "2024-01-15T11:00" --attendees "alice@co.com,bob@co.com"
+
+# Add attendees to an existing event
+gsuite calendar update e1 --attendees "alice@co.com,bob@co.com,charlie@co.com"
 
 # List all calendars, then query a specific one
 gsuite calendar list

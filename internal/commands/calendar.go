@@ -243,6 +243,7 @@ var (
 	calendarCreateEnd         string
 	calendarCreateDescription string
 	calendarCreateLocation    string
+	calendarCreateAttendees   string
 )
 
 var calendarCreateCmd = &cobra.Command{
@@ -301,7 +302,15 @@ var calendarCreateCmd = &cobra.Command{
 			Location:    calendarCreateLocation,
 			Start:       startTime,
 			End:         endTime,
-			TimeZone:    time.Local.String(),
+		}
+
+		// Parse attendees if provided
+		if calendarCreateAttendees != "" {
+			attendees := strings.Split(calendarCreateAttendees, ",")
+			for i := range attendees {
+				attendees[i] = strings.TrimSpace(attendees[i])
+			}
+			opts.Attendees = attendees
 		}
 
 		event, err := client.CreateEvent(ctx, opts)
@@ -333,6 +342,7 @@ var (
 	calendarUpdateEnd         string
 	calendarUpdateDescription string
 	calendarUpdateLocation    string
+	calendarUpdateAttendees   string
 )
 
 var calendarUpdateCmd = &cobra.Command{
@@ -391,6 +401,13 @@ var calendarUpdateCmd = &cobra.Command{
 				return nil
 			}
 			opts.End = &t
+		}
+		if calendarUpdateAttendees != "" {
+			attendees := strings.Split(calendarUpdateAttendees, ",")
+			for i := range attendees {
+				attendees[i] = strings.TrimSpace(attendees[i])
+			}
+			opts.Attendees = &attendees
 		}
 
 		event, err := client.UpdateEvent(ctx, opts)
@@ -520,6 +537,7 @@ func init() {
 	calendarCreateCmd.Flags().StringVar(&calendarCreateEnd, "end", "", "End time (e.g., 2024-01-15T11:00:00)")
 	calendarCreateCmd.Flags().StringVar(&calendarCreateDescription, "description", "", "Event description")
 	calendarCreateCmd.Flags().StringVar(&calendarCreateLocation, "location", "", "Event location")
+	calendarCreateCmd.Flags().StringVar(&calendarCreateAttendees, "attendees", "", "Comma-separated list of attendee emails")
 
 	// Update command flags
 	calendarUpdateCmd.Flags().StringVar(&calendarUpdateCalendar, "calendar", "primary", "Calendar ID")
@@ -528,6 +546,7 @@ func init() {
 	calendarUpdateCmd.Flags().StringVar(&calendarUpdateEnd, "end", "", "New end time")
 	calendarUpdateCmd.Flags().StringVar(&calendarUpdateDescription, "description", "", "New event description")
 	calendarUpdateCmd.Flags().StringVar(&calendarUpdateLocation, "location", "", "New event location")
+	calendarUpdateCmd.Flags().StringVar(&calendarUpdateAttendees, "attendees", "", "Comma-separated list of attendee emails (replaces existing)")
 
 	// Delete command flags
 	calendarDeleteCmd.Flags().StringVar(&calendarDeleteCalendar, "calendar", "primary", "Calendar ID")
